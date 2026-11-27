@@ -59,6 +59,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin/colecao')->name('admin.
 
 // Rota Home (Inertia)
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/app', [HomeController::class, 'mobile'])->name('mobile.home');
 
 // Política de Privacidade (pública)
 Route::get('/politica-privacidade', [PrivacyController::class, 'index'])->name('privacy');

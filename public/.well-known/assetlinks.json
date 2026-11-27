@@ -1,0 +1,12 @@
+[
+    {
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "br.com.curriculogamer.app",
+            "sha256_cert_fingerprints": [
+                "5C:2A:45:E9:92:09:37:89:C7:1B:1F:B5:31:9C:BE:18:9E:A3:AC:95:20:67:8B:9F:62:D4:15:EE:82:13:7F:91"
+            ]
+        }
+    }
+]

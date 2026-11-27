@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { Link, router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import AppLayout from '@/components/layouts/AppLayout';
 import Hero from '@/components/ui/Hero';
 import GameCards, { type GameCard } from '@/components/ui/GameCards';
@@ -7,14 +7,6 @@ import Pagination from '@/components/ui/Pagination';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import strings from '@/i18n/pt-BR/home.json';
-
-type AuthInfo = {
-  isAuthenticated: boolean;
-  user?: { name: string; email: string } | null;
-  loginUrl?: string;
-  logoutUrl?: string;
-  abilities?: { manageUsers?: boolean };
-};
 
 type Paginator<T> = {
   data: T[];
@@ -26,16 +18,66 @@ type Paginator<T> = {
 };
 
 type Props = {
-  games: Paginator<GameCard>;
-  auth: AuthInfo;
+  games?: Paginator<GameCard>;
+  mobile?: boolean;
   flash?: { success?: string; error?: string };
   filters?: { q?: string; sub?: boolean; dub?: boolean };
 };
 
-export default function HomeIndex({ games, auth, flash, filters }: Props) {
+type CatalogResponse = { url: string; games: Paginator<GameCard> | null };
+
+export default function HomeIndex({ games, mobile = false, flash, filters }: Props) {
+  const { url } = usePage();
   const [q, setQ] = React.useState<string>(filters?.q || '');
   const [sub, setSub] = React.useState<boolean>(!!filters?.sub);
   const [dub, setDub] = React.useState<boolean>(!!filters?.dub);
+  const [catalog, setCatalog] = React.useState<CatalogResponse>();
+  const [attempt, setAttempt] = React.useState(0);
+
+  const params = new URLSearchParams();
+  if (filters?.q) params.set('q', filters.q);
+  if (filters?.sub) params.set('sub', '1');
+  if (filters?.dub) params.set('dub', '1');
+  const pageNumber = new URLSearchParams(url.split('?')[1]).get('page');
+  if (pageNumber) params.set('page', pageNumber);
+  const catalogUrl = '/api/mobile/v1/catalogo?' + params.toString();
+
+  React.useEffect(() => {
+    if (!mobile) return;
+
+    setQ(filters?.q || '');
+    setSub(!!filters?.sub);
+    setDub(!!filters?.dub);
+  }, [mobile, filters?.q, filters?.sub, filters?.dub]);
+
+  React.useEffect(() => {
+    if (!mobile) return;
+
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const response = await fetch(catalogUrl, {
+          signal: controller.signal,
+          credentials: 'omit',
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error('Catálogo indisponível');
+        const games: Paginator<GameCard> = await response.json();
+        if (!controller.signal.aborted) setCatalog({ url: catalogUrl, games });
+      } catch {
+        if (!controller.signal.aborted) setCatalog({ url: catalogUrl, games: null });
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [mobile, catalogUrl, attempt]);
+
+  const result = mobile ? (catalog?.url === catalogUrl ? catalog.games : undefined) : games;
+  const links = result?.links.map((link) => {
+    if (!mobile || !link.url) return link;
+    return { ...link, url: '/app' + new URL(link.url, window.location.origin).search };
+  });
 
   const handleCta = () => {
     const el = document.getElementById('sites');
@@ -44,17 +86,19 @@ export default function HomeIndex({ games, auth, flash, filters }: Props) {
 
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
-    const params: Record<string, any> = {};
+    const params: Record<string, string | number> = {};
     if (q.trim()) params.q = q.trim();
     if (sub) params.sub = 1;
     if (dub) params.dub = 1;
-    router.get('/', params, { preserveScroll: true, preserveState: true });
+    router.get(mobile ? '/app' : '/', params, { preserveScroll: true, preserveState: true });
   };
 
   return (
     <AppLayout
       title="Currículo Gamer"
       description="Explore jogos legendados e dublados em PT-BR e organize seu currículo gamer."
+      canonical={mobile ? 'https://curriculogamer.com.br/' : undefined}
+      noIndex={mobile}
     >
       <main>
         {/* SEO: garantir um h1 único e descritivo */}
@@ -79,6 +123,7 @@ export default function HomeIndex({ games, auth, flash, filters }: Props) {
                   id="q"
                   label="Buscar"
                   value={q}
+                  maxLength={mobile ? 200 : undefined}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={strings.cards.buscaPlaceholder}
                 />
@@ -118,9 +163,25 @@ export default function HomeIndex({ games, auth, flash, filters }: Props) {
 
         {/* Reduz a largura para igualar o tamanho dos cards do /curriculo */}
         <div className="mx-auto max-w-5xl">
-          <GameCards games={games.data} disableLocalFilters />
-          {Array.isArray(games?.links) && games.links.length > 0 && (
-            <Pagination links={games.links} />
+          {result ? (
+            <>
+              <GameCards games={result.data} disableLocalFilters />
+              {links && <Pagination links={links} />}
+            </>
+          ) : result === null ? (
+            <div id="sites" className="space-y-3 px-4 py-12 text-center">
+              <p role="alert">Não foi possível carregar o catálogo.</p>
+              <Button type="button" onClick={() => {
+                setCatalog(undefined);
+                setAttempt((value) => value + 1);
+              }}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : (
+            <p id="sites" role="status" className="px-4 py-12 text-center text-gray-600">
+              Carregando jogos…
+            </p>
           )}
         </div>
       </main>

@@ -24,6 +24,7 @@ class RedirectGuestsToGoogle
 
         $allowedNames = [
             'home',
+            'mobile.home',
             'auth.google.redirect',
             'auth.google.callback',
             'privacy',

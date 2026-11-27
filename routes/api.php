@@ -1,10 +1,15 @@
 <?php
 
 use App\Domain\Games\Http\Controllers\Api\GameSyncController;
+use App\Domain\Games\Http\Controllers\Api\MobileCatalogController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/mobile/v1/catalogo', MobileCatalogController::class)
+    ->middleware('throttle:mobile-catalog')
+    ->name('api.mobile.v1.catalog');
+
 Route::prefix('sync')
-    ->middleware(['sync.token'])
+    ->middleware(['throttle:sync-api', 'sync.token'])
     ->group(function () {
         Route::get('/ping', [GameSyncController::class, 'ping'])->name('api.sync.ping');
         Route::get('/tags-catalog', [GameSyncController::class, 'tagsCatalog'])->name('api.sync.tags_catalog');

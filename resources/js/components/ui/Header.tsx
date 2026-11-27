@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import strings from '@/i18n/pt-BR/home.json';
 
 type AuthInfo = {
@@ -15,12 +15,27 @@ type Props = {
 };
 
 export default function Header({ auth }: Props) {
+  const { url } = usePage();
+  const isAppHome = url.split('?')[0] === '/app';
+  const [appSession, setAppSession] = React.useState(isAppHome);
+  const homeUrl = isAppHome || appSession ? '/app' : '/';
+  const googleLogin = auth.loginUrl || '/auth/redirect/google';
+  const loginUrl = googleLogin + (googleLogin.includes('?') ? '&' : '?') + 'intended=' + encodeURIComponent(url);
   const logoSrc = '/img/logo.png';
   const nameSrc = '/img/nome.png';
 
   const [logoFallback, setLogoFallback] = React.useState<string | null>(null);
   const [nameFallback, setNameFallback] = React.useState<string | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      if (isAppHome) window.sessionStorage.setItem('curriculo-gamer-app', '1');
+      setAppSession(isAppHome || window.sessionStorage.getItem('curriculo-gamer-app') === '1');
+    } catch {
+      if (isAppHome) setAppSession(true);
+    }
+  }, [isAppHome]);
 
   const handleLogoError = () => {
     // Fallback SVG inline acessível, caso não exista logo.png
@@ -47,7 +62,7 @@ export default function Header({ auth }: Props) {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-gray-200 bg-white/80 backdrop-blur supports-[backdrop-filter]:bg-white/60 relative">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2" aria-label="Ir para a página inicial">
+        <Link href={homeUrl} className="flex items-center gap-2" aria-label="Ir para a página inicial">
           {/* Logo */}
           {logoFallback ? (
             <img
@@ -132,7 +147,7 @@ export default function Header({ auth }: Props) {
         <div className="hidden xl:flex items-center gap-3 ml-auto">
           {/* Home */}
           <a
-            href="/"
+            href={homeUrl}
             className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
           >
             <HomeIcon className="h-4 w-4" />
@@ -175,15 +190,7 @@ export default function Header({ auth }: Props) {
           )}
           {!auth.isAuthenticated ? (
             <a
-              href={(function(){
-                const base = auth.loginUrl || '/auth/redirect/google';
-                try {
-                  const w = window as any;
-                  const loc = (w?.location?.pathname || '/') + (w?.location?.search || '') + (w?.location?.hash || '');
-                  const sep = (base.indexOf('?') >= 0) ? '&' : '?';
-                  return `${base}${sep}intended=${encodeURIComponent(loc)}`;
-                } catch(_) { return base; }
-              })()}
+              href={loginUrl}
               className="inline-flex items-center gap-3 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
               aria-label={strings.header.entrarGoogle}
             >
@@ -231,7 +238,7 @@ export default function Header({ auth }: Props) {
         <div className="xl:hidden ml-auto">
           {!auth.isAuthenticated ? (
             <a
-              href={auth.loginUrl || '#'}
+              href={loginUrl}
               aria-label={strings.header.entrarGoogle}
               title={strings.header.entrarGoogle}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
@@ -267,7 +274,7 @@ export default function Header({ auth }: Props) {
           <div className="absolute right-4 top-16 z-50 w-56 rounded-md border border-gray-200 bg-white p-2 shadow-lg xl:hidden" role="menu" aria-label="Menu">
             <div className="flex flex-col gap-1">
               {/* Home */}
-              <a href="/" className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-800 hover:bg-gray-50" onClick={() => setMenuOpen(false)}>
+              <a href={homeUrl} className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-800 hover:bg-gray-50" onClick={() => setMenuOpen(false)}>
                 <HomeIcon className="h-4 w-4" />
                 <span>Home</span>
               </a>
@@ -294,15 +301,7 @@ export default function Header({ auth }: Props) {
               )}
             {!auth.isAuthenticated ? (
               <a
-                href={(function(){
-                  const base = auth.loginUrl || '/auth/redirect/google';
-                  try {
-                    const w = window as any;
-                    const loc = (w?.location?.pathname || '/') + (w?.location?.search || '') + (w?.location?.hash || '');
-                    const sep = (base.indexOf('?') >= 0) ? '&' : '?';
-                    return `${base}${sep}intended=${encodeURIComponent(loc)}`;
-                  } catch(_) { return base; }
-                })()}
+                href={loginUrl}
                 className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
                 onClick={() => setMenuOpen(false)}
               >

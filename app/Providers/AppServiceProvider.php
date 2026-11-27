@@ -22,6 +22,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('mobile-catalog', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+
         RateLimiter::for('sync-api', function (Request $request) {
             $token = $request->bearerToken() ?: $request->header('X-Sync-Token');
             return [

@@ -1,0 +1,38 @@
+name: Publicar APK no GitHub Releases
+
+on:
+  push:
+    tags: [android-v1.0.1]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout da versão
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Conferir o instalador
+        working-directory: release/android
+        run: sha256sum -c CurriculoGamer.apk.sha256
+
+      - name: Publicar APK assinado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: |
+            APK oficial assinado do Currículo Gamer para **Android 8 ou superior**.
+
+            Baixe **CurriculoGamer.apk** e abra o arquivo no celular. O mesmo certificado permite atualizar a instalação anterior do Currículo Gamer.
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release/android/CurriculoGamer.apk \
+            release/android/CurriculoGamer.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Currículo Gamer Android 1.0.1" \
+            --notes "$RELEASE_NOTES"

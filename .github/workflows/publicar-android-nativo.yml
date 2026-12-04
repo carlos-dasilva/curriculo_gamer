@@ -1,0 +1,39 @@
+name: Publicar prévia Android 2.0.0
+
+on:
+  push:
+    tags: [android-v2.0.0]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout da versão
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir o instalador
+        working-directory: release/android
+        run: sha256sum -c CurriculoGamer-2.0.0.apk.sha256
+      - name: Publicar prévia assinada
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: |
+            Primeira versão nativa para Android 8 ou superior, com telas próprias para catálogo, jogos, currículo, backlog, coleção e conta.
+
+            Baixe **CurriculoGamer-2.0.0.apk** para instalar. A assinatura permite atualizar o aplicativo 1.0.1 já instalado.
+
+            O carregamento do catálogo e o login pela conta Google dependem da publicação da nova API no site.
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release/android/CurriculoGamer-2.0.0.apk \
+            release/android/CurriculoGamer-2.0.0.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --prerelease \
+            --title "Currículo Gamer Android 2.0.0 — prévia nativa" \
+            --notes "$RELEASE_NOTES"

@@ -2,11 +2,36 @@
 
 use App\Domain\Games\Http\Controllers\Api\GameSyncController;
 use App\Domain\Games\Http\Controllers\Api\MobileCatalogController;
+use App\Domain\Auth\Http\Controllers\MobileLoginController;
+use App\Domain\Games\Http\Controllers\Api\MobileAccountController;
+use App\Domain\Games\Http\Controllers\BacklogController;
+use App\Domain\Games\Http\Controllers\CurriculumController;
+use App\Domain\Games\Http\Controllers\PublicGameController;
+use App\Http\Middleware\AuthenticateMobile;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/mobile/v1/catalogo', MobileCatalogController::class)
-    ->middleware('throttle:mobile-catalog')
-    ->name('api.mobile.v1.catalog');
+Route::prefix('mobile/v1')->middleware('throttle:mobile-catalog')->group(function () {
+    Route::get('/catalogo', MobileCatalogController::class)->name('api.mobile.v1.catalog');
+    Route::post('/sessao', [MobileLoginController::class, 'exchange'])->middleware('throttle:12,1');
+
+    Route::prefix('conta')->middleware(AuthenticateMobile::class)->group(function () {
+        Route::get('/', [MobileAccountController::class, 'profile']);
+        Route::delete('/sessao', [MobileLoginController::class, 'logout']);
+        Route::get('/curriculo', [CurriculumController::class, 'mobile']);
+        Route::get('/backlog', [BacklogController::class, 'mobile']);
+        Route::put('/backlog/ordem', [BacklogController::class, 'reorder']);
+        Route::get('/colecao/{kind}', [MobileAccountController::class, 'collection'])
+            ->whereIn('kind', ['jogos', 'consoles', 'acessorios']);
+        Route::prefix('jogos/{game}')->whereNumber('game')->group(function () {
+            Route::get('/', [PublicGameController::class, 'mobile']);
+            Route::post('/backlog', [BacklogController::class, 'store']);
+            Route::delete('/backlog', [BacklogController::class, 'destroy']);
+            Route::post('/plataformas/{platform}/status', [MobileAccountController::class, 'progress'])
+                ->whereNumber('platform');
+            Route::post('/minhas-informacoes', [MobileAccountController::class, 'saveGameInfo']);
+        });
+    });
+});
 
 Route::prefix('sync')
     ->middleware(['throttle:sync-api', 'sync.token'])

@@ -10,17 +10,7 @@ class PublicGameController extends Controller
 {
     public function show(int $game)
     {
-        $query = Game::query()
-            ->with([
-                'studio:id,name',
-                'platforms:id,name,release_year',
-                'tags:id,name,slug',
-                'images:id,game_id,url,sort_order',
-                'links:id,game_id,label,url',
-            ])
-            ->where('id', $game);
-
-        $game = $query->firstOrFail();
+        $game = $this->loadGame($game);
 
         if ($game->status === 'inativo') {
             return redirect()->route('home');
@@ -54,6 +44,30 @@ class PublicGameController extends Controller
             }
         }
 
+        return Inertia::render('Games/Show', $this->details($game));
+    }
+
+    public function mobile(int $game): array
+    {
+        $game = $this->loadGame($game);
+        abort_unless($game->status === 'liberado', 404);
+
+        return $this->details($game);
+    }
+
+    private function loadGame(int $id): Game
+    {
+        return Game::query()->with([
+            'studio:id,name',
+            'platforms:id,name,release_year',
+            'tags:id,name,slug',
+            'images:id,game_id,url,sort_order',
+            'links:id,game_id,label,url',
+        ])->findOrFail($id);
+    }
+
+    private function details(Game $game): array
+    {
         // Ordena imagens da galeria
         $sortedImages = $game->images->sortBy('sort_order')->values();
         $gallery = $sortedImages->pluck('url')->values()->all();
@@ -90,7 +104,7 @@ class PublicGameController extends Controller
             }
         }
 
-        return Inertia::render('Games/Show', [
+        return [
             'game' => [
                 'id' => $game->id,
                 'name' => $game->name,
@@ -124,6 +138,6 @@ class PublicGameController extends Controller
             'myInfo' => $myInfo,
             'myPlatformStatuses' => $myPlatformStatuses,
             'isBacklogged' => $isBacklogged,
-        ]);
+        ];
     }
 }

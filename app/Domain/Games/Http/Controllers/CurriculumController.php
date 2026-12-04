@@ -21,6 +21,17 @@ class CurriculumController extends Controller
             return redirect()->route('home');
         }
 
+        return Inertia::render('Curriculum/Index', $this->myCurriculum($request));
+    }
+
+    public function mobile(Request $request): array
+    {
+        return $this->myCurriculum($request);
+    }
+
+    private function myCurriculum(Request $request): array
+    {
+
         $userId = (int) auth()->id();
 
         $view = (string) $request->input('view', 'games');
@@ -182,7 +193,7 @@ class CurriculumController extends Controller
         $games = $gamesQuery->paginate(30)->withQueryString();
         $nowPlaying = $this->topBacklogGame($userId, true);
 
-        return Inertia::render('Curriculum/Index', [
+        return [
             'mode' => $mode,
             'summary' => $summary,
             'byPlatform' => $byPlatform,
@@ -202,7 +213,7 @@ class CurriculumController extends Controller
             'nowPlaying' => $nowPlaying,
             'view' => $view,
             'chronologies' => app(ChronologyProgressService::class)->listForUser($userId),
-        ]);
+        ];
     }
 
     /**

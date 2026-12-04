@@ -11,8 +11,8 @@ android {
         applicationId 'br.com.curriculogamer.app'
         minSdk 26
         targetSdk 36
-        versionCode 2
-        versionName '1.0.1'
+        versionCode 3
+        versionName '2.0.0'
         manifestPlaceholders = [appLabel: 'Currículo Gamer']
     }
 
@@ -29,6 +29,9 @@ android {
     }
 }
 
-dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+def brandAssets = tasks.register('copyBrandAssets', Sync) {
+    from(rootProject.file('../../public/img/hero.png'))
+    into(layout.buildDirectory.dir('generated/brand-assets'))
 }
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/brand-assets'))
+tasks.named('preBuild').configure { dependsOn(brandAssets) }

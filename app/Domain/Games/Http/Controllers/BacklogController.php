@@ -28,7 +28,17 @@ class BacklogController extends Controller
         return $this->renderBacklog($user, false);
     }
 
+    public function mobile(Request $request): array
+    {
+        return $this->backlogData($request->user(), true);
+    }
+
     private function renderBacklog(User $user, bool $editable)
+    {
+        return Inertia::render('Backlog/Index', $this->backlogData($user, $editable));
+    }
+
+    private function backlogData(User $user, bool $editable): array
     {
         $query = UserGameBacklog::query()
             ->where('user_id', $user->id)
@@ -74,7 +84,7 @@ class BacklogController extends Controller
             ])
             ->values();
 
-        return Inertia::render('Backlog/Index', [
+        return [
             'items' => $items,
             'subject' => [
                 'id' => $user->id,
@@ -83,7 +93,7 @@ class BacklogController extends Controller
                 'isMe' => auth()->check() && (int) auth()->id() === (int) $user->id,
             ],
             'editable' => $editable,
-        ]);
+        ];
     }
 
     public function store(Request $request, Game $game)

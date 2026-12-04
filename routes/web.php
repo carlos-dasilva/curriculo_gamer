@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use App\Domain\Home\Http\Controllers\HomeController;
 use App\Domain\Auth\Http\Controllers\GoogleAuthController;
+use App\Domain\Auth\Http\Controllers\MobileLoginController;
 use App\Domain\Profile\Http\Controllers\ProfileController;
 use App\Domain\Users\Http\Controllers\UserManagementController;
 use App\Domain\Dashboard\Http\Controllers\DashboardController;
@@ -81,6 +82,11 @@ Route::middleware(['auth','role:moderador,admin'])->delete('/jogos/{game}/coment
 // Autenticação Google OAuth2 (Socialite)
 Route::get('/auth/redirect/google', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
 Route::get('/auth/callback/google', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
+
+Route::middleware(['auth', 'throttle:12,1'])->group(function () {
+    Route::get('/app/android/autorizar', [MobileLoginController::class, 'confirm'])->name('mobile.android.confirm');
+    Route::post('/app/android/autorizar', [MobileLoginController::class, 'authorize'])->name('mobile.android.authorize');
+});
 
 // Logout via POST para evitar CSRF via GET
 Route::post('/logout', function () {

@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - 'mobile/android/**'
+      - 'public/img/hero.png'
       - 'public/.well-known/assetlinks.json'
       - '.github/workflows/android.yml'
   pull_request:
     branches: [main]
     paths:
       - 'mobile/android/**'
+      - 'public/img/hero.png'
       - 'public/.well-known/assetlinks.json'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -43,18 +45,6 @@ jobs:
       - name: Compilar e verificar o projeto Android
         working-directory: mobile/android
         run: bash gradlew --no-daemon assembleDebug assembleRelease lintDebug
-
-      - name: Verificar a atividade de configurações do site
-        shell: bash
-        working-directory: mobile/android
-        run: |
-          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
-            manifest=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml)
-            if ! grep -Fq 'android:name(0x01010003)="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"' <<< "$manifest"; then
-              echo "ManageDataLauncherActivity ausente no manifesto de $apk." >&2
-              exit 1
-            fi
-          done
 
       - name: Preparar instalador
         id: package

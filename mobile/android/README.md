@@ -1,15 +1,15 @@
 # Currículo Gamer para Android
 
-O app abre a interface responsiva do Currículo Gamer em uma Trusted Web Activity. A partir do Android 8, ele usa um navegador compatível para preservar a sessão do site e o login pelo Google. A tela inicial em `/app` busca o catálogo na API JSON. Os detalhes de jogos, o currículo, o backlog e a coleção usam as próprias rotas do site, com as permissões da conta.
+O app 2.0.0 roda em Android 8 ou superior, com telas nativas para catálogo, detalhes de jogos, currículo, backlog, coleção e conta. A interface consome JSON da API Laravel e os dados da conta são os mesmos do site. O navegador do sistema abre na autorização do Google e nos links externos escolhidos pelo usuário.
 
 ## Instalar
 
 Abra o workflow [Android APK no GitHub Actions](https://github.com/carlos-dasilva/curriculo_gamer/actions/workflows/android.yml), selecione uma execução concluída e baixe o artefato em **Artifacts**. Extraia o ZIP e abra o arquivo `.apk` no Android. O ZIP inclui o SHA-256 do APK.
 
-- **CurriculoGamer** é o APK oficial. O navegador valida a assinatura em `/.well-known/assetlinks.json` para exibir o site sem a barra de endereço.
-- **CurriculoGamer-previa** é o instalador de teste, com seu próprio identificador. Ele abre uma aba do navegador com a barra de endereço e pode coexistir com o app oficial. O certificado de prévia pode mudar entre execuções. Nesse caso, desinstale a prévia anterior antes de instalar a nova.
+- **CurriculoGamer** é o APK oficial. O mesmo certificado do app 1.0.1 permite instalar a atualização por cima da versão anterior.
+- **CurriculoGamer-previa** é o instalador de teste. Ele tem seu próprio identificador e pode coexistir com o app oficial. O certificado de prévia pode mudar entre execuções. Nesse caso, desinstale a prévia anterior antes de instalar a nova.
 
-Antes do deploy do backend, o APK abre o site publicado em uma aba do navegador. Após o deploy, o site redireciona a abertura para `/app` e habilita a consulta da API do catálogo. A associação com o domínio permite abrir o app oficial sem a barra de endereço.
+Publique as rotas `/api/mobile/v1` e `/app/android/autorizar` no backend antes de distribuir a atualização para uso em produção. A autorização usa o login Google existente, o cache Laravel compartilhado entre as requisições e um retorno ao aplicativo protegido por PKCE. O token de sessão é guardado com o Android Keystore.
 
 ## API do catálogo
 
@@ -18,6 +18,8 @@ Antes do deploy do backend, o APK abre o site publicado em uma aba do navegador.
 ```text
 GET /api/mobile/v1/catalogo?q=zelda&sub=1&page=1
 ```
+
+As rotas em `/api/mobile/v1/conta` usam o token Bearer emitido pela troca do código de autorização em `POST /api/mobile/v1/sessao`. O app permite alterar progresso, informações pessoais do jogo e backlog. A tela de coleção lista os jogos, consoles e acessórios da conta.
 
 ## Build e assinatura
 

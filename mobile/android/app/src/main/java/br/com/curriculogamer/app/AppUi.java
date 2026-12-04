@@ -9,24 +9,39 @@ import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class AppUi {
-    static final int SURFACE = 0xfff4f5fa;
+    static final int SURFACE = 0xfff9fafb;
     static final int PANEL = Color.WHITE;
-    static final int NAVY = 0xff10182d;
-    static final int INK = 0xff171f34;
-    static final int MUTED = 0xff58627b;
-    static final int LINE = 0xffdce1ed;
-    static final int VIOLET = 0xff5842a9;
-    static final int SOFT = 0xffedeafd;
+    static final int NAVY = 0xff111827;
+    static final int INK = 0xff111827;
+    static final int MUTED = 0xff4b5563;
+    static final int LINE = 0xffe5e7eb;
+    static final int ACCENT = 0xff1d4ed8;
+    static final int SOFT = 0xfff3f4f6;
+    private static final int CONTROL_LINE = 0xffd1d5db;
 
     private final Context context;
+    private final Typeface regular;
+    private final Typeface strong;
 
     AppUi(Context context) {
         this.context = context;
+        regular = font(400, Typeface.DEFAULT);
+        strong = font(700, Typeface.DEFAULT_BOLD);
+    }
+
+    private Typeface font(int weight, Typeface fallback) {
+        try {
+            return new Typeface.Builder(context.getAssets(), "fonts/InstrumentSans.ttf")
+                .setFontVariationSettings("'wght' " + weight).setWeight(weight).build();
+        } catch (RuntimeException unavailable) {
+            return fallback;
+        }
     }
 
     int dp(float size) {
@@ -38,7 +53,7 @@ final class AppUi {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        view.setTypeface(bold ? strong : regular);
         return view;
     }
 
@@ -79,29 +94,73 @@ final class AppUi {
     }
 
     RippleDrawable touchable(int color, int radius, int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(0x286855a9), rounded(color, radius, stroke), null);
+        return new RippleDrawable(ColorStateList.valueOf(0x241d4ed8), rounded(color, radius, stroke), null);
     }
 
     LinearLayout card() {
         LinearLayout view = column();
-        view.setBackground(rounded(PANEL, 16, LINE));
-        pad(view, 14, 13);
+        view.setBackground(rounded(PANEL, 12, LINE));
+        pad(view, 12, 12);
         return view;
     }
 
     Button action(String text, boolean primary, Runnable onClick) {
+        Button button = control(text, onClick);
+        button.setTextColor(primary ? PANEL : INK);
+        button.setBackground(touchable(primary ? NAVY : PANEL, 8, primary ? 0 : CONTROL_LINE));
+        return button;
+    }
+
+    Button heroAction(String label, Runnable onClick) {
+        Button button = control(label, onClick);
+        button.setTextColor(PANEL);
+        button.setBackground(touchable(0x14ffffff, 7, 0x70ffffff));
+        return button;
+    }
+
+    Button navigation(String label, boolean selected, Runnable onClick) {
+        Button button = control(label, onClick);
+        button.setSelected(selected);
+        button.setTextSize(13);
+        button.setTextColor(selected ? INK : MUTED);
+        button.setBackground(touchable(selected ? SOFT : PANEL, 8, 0));
+        pad(button, 4, 5);
+        return button;
+    }
+
+    CheckBox filter(String text, boolean checked) {
+        CheckBox view = new CheckBox(context);
+        view.setText(text);
+        view.setTextSize(14);
+        view.setTypeface(strong);
+        view.setButtonDrawable(null);
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(44));
+        view.setMinimumHeight(dp(44));
+        pad(view, 14, 7);
+        view.setChecked(checked);
+        filterAppearance(view, checked);
+        view.setOnCheckedChangeListener((button, selected) -> filterAppearance(button, selected));
+        return view;
+    }
+
+    private void filterAppearance(TextView view, boolean selected) {
+        view.setTextColor(selected ? PANEL : INK);
+        view.setBackground(touchable(selected ? NAVY : PANEL, 40, selected ? NAVY : CONTROL_LINE));
+    }
+
+    private Button control(String text, Runnable onClick) {
         Button button = new Button(context);
         button.setText(text);
         button.setTextSize(14);
+        button.setTypeface(strong);
         button.setAllCaps(false);
-        button.setTextColor(primary ? PANEL : INK);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
-        button.setBackground(touchable(primary ? VIOLET : SOFT, 11, 0));
         button.setStateListAnimator(null);
-        pad(button, 8, 6);
+        pad(button, 12, 6);
         button.setOnClickListener(ignored -> onClick.run());
         return button;
     }
@@ -111,11 +170,12 @@ final class AppUi {
         field.setTextColor(INK);
         field.setHintTextColor(MUTED);
         field.setTextSize(15);
+        field.setTypeface(regular);
         field.setHint(hint);
         field.setText(value);
         field.setSingleLine(singleLine);
         field.setMinHeight(dp(48));
-        field.setBackground(rounded(PANEL, 10, LINE));
+        field.setBackground(rounded(PANEL, 7, CONTROL_LINE));
         pad(field, 12, 10);
         return field;
     }

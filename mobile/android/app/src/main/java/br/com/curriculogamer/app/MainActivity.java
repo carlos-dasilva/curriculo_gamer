@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -25,6 +26,7 @@ import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -46,7 +48,11 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -74,6 +80,7 @@ public class MainActivity extends Activity {
     private final ApiClient api = new ApiClient();
     private final ExecutorService requests = Executors.newFixedThreadPool(2);
     private final ExecutorService images = Executors.newFixedThreadPool(3);
+    private final Map<ImageView, String> pendingPosters = new LinkedHashMap<>();
     private final LruCache<String, Bitmap> covers = new LruCache<>(12 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap image) {
@@ -86,6 +93,7 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout content;
     private LinearLayout tabs;
+    private ImageView accountPicture;
     private Screen screen = Screen.CATALOG;
     private String token;
     private boolean exchangePending;
@@ -98,6 +106,7 @@ public class MainActivity extends Activity {
     private int resumeStatus = 4;
     private int collectionKind;
     private Bitmap heroImage;
+    private LinearLayout catalogListing;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -119,6 +128,7 @@ public class MainActivity extends Activity {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         show(screen);
+        if (token != null && screen != Screen.ACCOUNT) refreshHeaderAvatar();
         receiveLogin(getIntent());
     }
 
@@ -159,7 +169,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void createWindow() {
         LinearLayout root = ui.column();
-        root.setBackgroundColor(NAVY);
+        root.setBackgroundColor(PANEL);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets padding = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -172,36 +182,59 @@ public class MainActivity extends Activity {
             return insets;
         });
 
-        LinearLayout header = ui.row();
-        ui.pad(header, 14, 6);
+        FrameLayout header = new FrameLayout(this);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.marca);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setBackground(ui.rounded(PANEL, 10, 0));
-        ui.pad(logo, 5, 4);
-        header.addView(logo, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(36)));
-        TextView brand = ui.text("Currículo Gamer", 20, PANEL, true);
-        ui.fillRow(header, brand, 10);
-        header.addView(ui.action("Conta", false, () -> show(Screen.ACCOUNT)),
-            new LinearLayout.LayoutParams(ui.dp(72), -2));
-        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams logoPosition = new FrameLayout.LayoutParams(
+            ui.dp(84), ui.dp(50), Gravity.START | Gravity.CENTER_VERTICAL);
+        logoPosition.setMarginStart(ui.dp(14));
+        header.addView(logo, logoPosition);
+        ImageView wordmark = new ImageView(this);
+        wordmark.setContentDescription("Currículo Gamer");
+        wordmark.setImageBitmap(readBrandImage("nome.png"));
+        wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        header.addView(wordmark, new FrameLayout.LayoutParams(ui.dp(84), ui.dp(46), Gravity.CENTER));
+        accountPicture = new ImageView(this);
+        accountPicture.setBackground(ui.touchable(SOFT, 24, LINE));
+        accountPicture.setClipToOutline(true);
+        accountPicture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        accountPicture.setContentDescription("Conta");
+        accountPicture.setFocusable(true);
+        accountPicture.setOnClickListener(view -> show(Screen.ACCOUNT));
+        resetHeaderAvatar();
+        FrameLayout.LayoutParams accountPosition = new FrameLayout.LayoutParams(
+            ui.dp(48), ui.dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
+        accountPosition.setMarginEnd(ui.dp(14));
+        header.addView(accountPicture, accountPosition);
+        root.addView(header, new LinearLayout.LayoutParams(-1, ui.dp(64)));
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setFocusableInTouchMode(true);
         scroll.setBackgroundColor(SURFACE);
+        scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> loadVisiblePosters());
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        View divider = new View(this);
+        divider.setBackgroundColor(LINE);
+        root.addView(divider, new LinearLayout.LayoutParams(-1, ui.dp(1)));
         tabs = ui.row();
         tabs.setBackgroundColor(PANEL);
         ui.pad(tabs, 5, 5);
         root.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 30) {
+            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) controller.setSystemBarsAppearance(0,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            if (controller != null) controller.setSystemBarsAppearance(lightBars, lightBars);
+        } else {
+            getWindow().setStatusBarColor(PANEL);
+            getWindow().setNavigationBarColor(PANEL);
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
         root.requestApplyInsets();
     }
@@ -218,6 +251,8 @@ public class MainActivity extends Activity {
 
     private void newContent() {
         generation++;
+        pendingPosters.clear();
+        catalogListing = null;
         scroll.removeAllViews();
         content = ui.column();
         ui.pad(content, 16, 14);
@@ -232,8 +267,7 @@ public class MainActivity extends Activity {
         newContent();
         tabs.removeAllViews();
         for (Screen tab : new Screen[]{Screen.CATALOG, Screen.RESUME, Screen.BACKLOG, Screen.COLLECTION}) {
-            Button button = ui.action(tab.label, tab == screen, () -> show(tab));
-            button.setSelected(tab == screen);
+            Button button = ui.navigation(tab.label, tab == screen, () -> show(tab));
             ui.fillRow(tabs, button, 3);
         }
 
@@ -256,18 +290,29 @@ public class MainActivity extends Activity {
     }
 
     private void catalog() {
-        int bannerHeight = Math.max(176, Math.round(176 * getResources().getConfiguration().fontScale));
-        content.addView(hero(), withMargin(ui.dp(bannerHeight), 0));
+        ui.pad(content, 0, 0);
+        ui.add(content, hero(), 0);
+        catalogListing = ui.column();
+        catalogListing.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(20));
+        catalogListing.addOnLayoutChangeListener((view, left, top, right, bottom,
+            oldLeft, oldTop, oldRight, oldBottom) -> loadVisiblePosters());
+        ui.add(content, catalogListing, 0);
         LinearLayout filters = ui.card();
-        ui.add(filters, ui.text("Buscar jogos", 17, INK, true), 0);
+        ui.add(filters, ui.text("Buscar", 15, INK, true), 0);
         EditText search = ui.input("Nome, estúdio, plataforma ou marcador", query, true);
+        search.setContentDescription("Buscar jogos");
         search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        CheckBox subtitled = ui.filter("Legendado", subtitles);
+        CheckBox dubbedControl = ui.filter("Dublado", dubbed);
         Runnable apply = () -> {
             query = search.getText().toString().trim();
+            subtitles = subtitled.isChecked();
+            dubbed = dubbedControl.isChecked();
             InputMethodManager keyboard = getSystemService(InputMethodManager.class);
             if (keyboard != null) keyboard.hideSoftInputFromWindow(search.getWindowToken(), 0);
             show(Screen.CATALOG);
+            scrollToCatalog();
         };
         search.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
@@ -276,32 +321,40 @@ public class MainActivity extends Activity {
         });
         ui.add(filters, search, 6);
         LinearLayout languages = ui.row();
-        ui.fillRow(languages, ui.action("Legendado", subtitles, () -> {
-            subtitles = !subtitles;
-            apply.run();
-        }), 0);
-        ui.fillRow(languages, ui.action("Dublado", dubbed, () -> {
-            dubbed = !dubbed;
-            apply.run();
-        }), 8);
+        languages.addView(subtitled);
+        LinearLayout.LayoutParams languagePosition = new LinearLayout.LayoutParams(-2, -2);
+        languagePosition.setMarginStart(ui.dp(8));
+        languages.addView(dubbedControl, languagePosition);
         ui.add(filters, languages, 8);
-        ui.add(filters, ui.action("Buscar", true, apply), 8);
-        ui.add(content, filters, 12);
-        loadPage(content, page -> api.catalogPath(query, subtitles, dubbed, page), null, null,
-            this::gameRow, "Nenhum jogo encontrado.", 1);
+        LinearLayout.LayoutParams applyPosition = new LinearLayout.LayoutParams(-2, -2);
+        applyPosition.topMargin = ui.dp(10);
+        filters.addView(ui.action("Aplicar filtros", true, apply), applyPosition);
+        ui.add(catalogListing, filters, 0);
+        loadPage(catalogListing, page -> api.catalogPath(query, subtitles, dubbed, page), null, null,
+            this::posterCard, "Nenhum jogo encontrado.", 1);
+    }
+
+    private void scrollToCatalog() {
+        LinearLayout listing = catalogListing;
+        if (listing == null) return;
+        if (listing.isLaidOut()) {
+            scroll.smoothScrollTo(0, listing.getTop());
+        } else {
+            listing.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    view.removeOnLayoutChangeListener(this);
+                    if (listing == catalogListing) scroll.smoothScrollTo(0, top);
+                }
+            });
+        }
     }
 
     private View hero() {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackground(ui.rounded(NAVY, 16, 0));
-        frame.setClipToOutline(true);
-        if (heroImage == null) {
-            try (InputStream input = getAssets().open("hero.png")) {
-                heroImage = BitmapFactory.decodeStream(input);
-            } catch (Exception ignored) {
-                // O título permanece legível com a cor de fundo.
-            }
-        }
+        frame.setBackgroundColor(NAVY);
+        if (heroImage == null) heroImage = readBrandImage("hero.png");
         if (heroImage != null) {
             ImageView cover = new ImageView(this);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -311,13 +364,26 @@ public class MainActivity extends Activity {
         }
         LinearLayout copy = ui.column();
         copy.setGravity(Gravity.CENTER_VERTICAL);
-        ui.pad(copy, 20, 24);
-        copy.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0xf20c1225, 0x990f172a, 0x600f172a}));
-        ui.add(copy, ui.text("Bem-vindo ao\nCurrículo Gamer", 28, PANEL, true), 0);
-        ui.add(copy, ui.text("Explore jogos e acompanhe suas conquistas.", 15, PANEL, false), 10);
-        frame.addView(copy, new FrameLayout.LayoutParams(-1, -1));
+        copy.setMinimumHeight(ui.dp(320));
+        ui.pad(copy, 16, 26);
+        copy.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xb3000000, 0x55000000, 0xa6000000}));
+        ui.add(copy, ui.text("Bem-vindo ao\nCurrículo Gamer", 34, PANEL, true), 0);
+        ui.add(copy, ui.text("Sua plataforma para jogos, conquistas e Currículo Gamer.", 17, PANEL, false), 18);
+        LinearLayout actions = ui.row();
+        ui.fillRow(actions, ui.heroAction("Meu Currículo", () -> show(Screen.RESUME)), 0);
+        ui.fillRow(actions, ui.heroAction("Explorar jogos", this::scrollToCatalog), 12);
+        ui.add(copy, actions, 24);
+        frame.addView(copy, new FrameLayout.LayoutParams(-1, -2));
         return frame;
+    }
+
+    private Bitmap readBrandImage(String name) {
+        try (InputStream input = getAssets().open(name)) {
+            return BitmapFactory.decodeStream(input);
+        } catch (java.io.IOException unavailable) {
+            return null;
+        }
     }
 
     private void resume() {
@@ -398,6 +464,7 @@ public class MainActivity extends Activity {
         runScreen(() -> api.get("/conta", token), data -> {
             target.removeView(waiting);
             JSONObject user = data.optJSONObject("user");
+            loadArtwork(accountPicture, value(user, "avatar_url"));
             LinearLayout card = ui.card();
             ui.add(card, ui.text(value(user, "name"), 20, INK, true), 0);
             ui.add(card, ui.text(value(user, "email"), 15, MUTED, false), 3);
@@ -538,12 +605,83 @@ public class MainActivity extends Activity {
         String platforms = joined(game.optJSONArray("platforms"), "name");
         if (!platforms.isEmpty()) ui.add(info, ui.text(platforms, 13, MUTED, false), 4);
         String score = value(game, "overall_score");
-        if (!score.isEmpty()) ui.add(info, ui.text("Nota " + score, 13, VIOLET, true), 5);
+        if (!score.isEmpty()) ui.add(info, ui.text("Nota " + score, 13, ACCENT, true), 5);
         addLanguage(info, game);
         row.setBackground(ui.touchable(PANEL, 14, LINE));
         row.setFocusable(true);
         row.setOnClickListener(view -> detail(game));
         ui.add(parent, row, 10);
+    }
+
+    private void posterCard(LinearLayout parent, JSONObject game) {
+        String name = value(game, "name");
+        FrameLayout poster = new FrameLayout(this);
+        poster.setBackground(ui.touchable(NAVY, 16, 0));
+        poster.setClipToOutline(true);
+        poster.setContentDescription(name);
+        poster.setFocusable(true);
+        poster.setOnClickListener(view -> detail(game));
+
+        ImageView art = coverView("");
+        art.setBackgroundColor(NAVY);
+        poster.addView(art, new FrameLayout.LayoutParams(-1, -1));
+        String url = value(game, "cover_url");
+        if (!url.isEmpty()) pendingPosters.put(art, url);
+
+        View shade = new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+            new int[]{0xf2000000, 0x55000000, 0x00000000}));
+        poster.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout caption = ui.column();
+        ui.pad(caption, 16, 16);
+        TextView title = ui.text(name, 22, PANEL, true);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        ui.add(caption, title, 0);
+        String description = Html.fromHtml(value(game, "description"), Html.FROM_HTML_MODE_LEGACY).toString().trim();
+        if (!description.isEmpty()) {
+            TextView excerpt = ui.text(description, 14, 0xfff0f9ff, false);
+            excerpt.setMaxLines(3);
+            excerpt.setEllipsize(TextUtils.TruncateAt.END);
+            ui.add(caption, excerpt, 4);
+        }
+        poster.addView(caption, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        double score = game.optDouble("overall_score");
+        if (Double.isFinite(score)) {
+            LinearLayout badge = ui.row();
+            badge.setBackground(ui.rounded(PANEL, 8, 0));
+            ui.pad(badge, 7, 5);
+            badge.addView(ui.text("Nota Geral", 11, INK, true));
+            TextView number = ui.text(String.format(Locale.forLanguageTag("pt-BR"), "%.2f", score), 13, PANEL, true);
+            int scoreColor = score >= 7.5 ? 0xff166534 : score >= 5 ? 0xff92400e : 0xff991b1b;
+            number.setBackground(ui.rounded(scoreColor, 5, 0));
+            ui.pad(number, 5, 3);
+            LinearLayout.LayoutParams numberPosition = new LinearLayout.LayoutParams(-2, -2);
+            numberPosition.setMarginStart(ui.dp(6));
+            badge.addView(number, numberPosition);
+            FrameLayout.LayoutParams badgePosition = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+            badgePosition.topMargin = ui.dp(12);
+            badgePosition.setMarginEnd(ui.dp(12));
+            poster.addView(badge, badgePosition);
+        }
+
+        int width = getResources().getConfiguration().screenWidthDp - 32;
+        int height = Math.max(240, Math.min(460, Math.round(width * 1.25f)));
+        parent.addView(poster, withMargin(ui.dp(height), 14));
+    }
+
+    private void loadVisiblePosters() {
+        Rect visible = new Rect();
+        Iterator<Map.Entry<ImageView, String>> pending = pendingPosters.entrySet().iterator();
+        while (pending.hasNext()) {
+            Map.Entry<ImageView, String> entry = pending.next();
+            ImageView image = entry.getKey();
+            if (!image.isAttachedToWindow() || !image.getGlobalVisibleRect(visible)) continue;
+            loadArtwork(image, entry.getValue());
+            pending.remove();
+        }
     }
 
     private void collectionRow(LinearLayout parent, JSONObject item) {
@@ -552,7 +690,7 @@ public class MainActivity extends Activity {
         String platforms = joined(item.optJSONArray("platforms"), "name");
         String badges = joined(item.optJSONArray("badges"), null);
         if (!platforms.isEmpty()) ui.add(info, ui.text(platforms, 13, MUTED, false), 4);
-        if (!badges.isEmpty()) ui.add(info, ui.text(badges, 13, VIOLET, false), 4);
+        if (!badges.isEmpty()) ui.add(info, ui.text(badges, 13, ACCENT, false), 4);
         if (item.optInt("quantity", 1) > 1) {
             ui.add(info, ui.text(item.optInt("quantity") + " unidades", 13, MUTED, false), 4);
         }
@@ -601,7 +739,7 @@ public class MainActivity extends Activity {
         title(target, value(game, "name"));
         addLanguage(target, game);
         String platforms = joined(game.optJSONArray("platforms"), "name");
-        if (!platforms.isEmpty()) ui.add(target, ui.text(platforms, 14, VIOLET, true), 6);
+        if (!platforms.isEmpty()) ui.add(target, ui.text(platforms, 14, ACCENT, true), 6);
         String description = Html.fromHtml(value(game, "description"), Html.FROM_HTML_MODE_LEGACY).toString().trim();
         if (!description.isEmpty()) ui.add(target, ui.text(description, 16, INK, false), 12);
     }
@@ -704,7 +842,7 @@ public class MainActivity extends Activity {
         List<String> badges = new ArrayList<>();
         if (game.optBoolean("ptbr_subtitled")) badges.add("Legendado");
         if (game.optBoolean("ptbr_dubbed")) badges.add("Dublado");
-        if (!badges.isEmpty()) ui.add(target, ui.text("PT-BR · " + String.join(" · ", badges), 13, VIOLET, true), 5);
+        if (!badges.isEmpty()) ui.add(target, ui.text("PT-BR · " + String.join(" · ", badges), 13, ACCENT, true), 5);
     }
 
     private ImageView coverView(String path) {
@@ -713,15 +851,43 @@ public class MainActivity extends Activity {
         image.setClipToOutline(true);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if (path.isEmpty()) return image;
+        loadArtwork(image, path);
+        return image;
+    }
+
+    private void resetHeaderAvatar() {
+        accountPicture.setTag(null);
+        accountPicture.setImageResource(android.R.drawable.ic_menu_myplaces);
+        accountPicture.setColorFilter(INK);
+        ui.pad(accountPicture, 12, 12);
+    }
+
+    private void refreshHeaderAvatar() {
+        String credential = token;
+        requests.execute(() -> {
+            try {
+                JSONObject user = api.get("/conta", credential).optJSONObject("user");
+                String avatar = value(user, "avatar_url");
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && credential.equals(token)) loadArtwork(accountPicture, avatar);
+                });
+            } catch (Exception unavailable) {
+                // O botão de conta continua disponível com o ícone padrão.
+            }
+        });
+    }
+
+    private void loadArtwork(ImageView image, String path) {
+        if (path.isEmpty()) return;
         if (path.startsWith("/") && !path.startsWith("//")) path = "https://curriculogamer.com.br" + path;
         Uri url = Uri.parse(path);
-        if (!"https".equals(url.getScheme()) || url.getHost() == null) return image;
+        if (!"https".equals(url.getScheme()) || url.getHost() == null) return;
         String key = path;
+        image.setTag(key);
         Bitmap found = covers.get(key);
         if (found != null) {
-            image.setImageBitmap(found);
-            return image;
+            displayArtwork(image, found);
+            return;
         }
         images.execute(() -> {
             try {
@@ -736,7 +902,7 @@ public class MainActivity extends Activity {
                     if (bitmap != null) {
                         covers.put(key, bitmap);
                         runOnUiThread(() -> {
-                            if (!isDestroyed()) image.setImageBitmap(bitmap);
+                            if (!isDestroyed() && key.equals(image.getTag())) displayArtwork(image, bitmap);
                         });
                     }
                 } finally {
@@ -746,7 +912,12 @@ public class MainActivity extends Activity {
                 // Capas indisponíveis mantêm o cartão legível.
             }
         });
-        return image;
+    }
+
+    private void displayArtwork(ImageView image, Bitmap bitmap) {
+        image.clearColorFilter();
+        ui.pad(image, 0, 0);
+        image.setImageBitmap(bitmap);
     }
 
     private LinearLayout.LayoutParams withMargin(int height, int margin) {
@@ -829,6 +1000,7 @@ public class MainActivity extends Activity {
     }
 
     private void forgetToken() {
+        resetHeaderAvatar();
         token = null;
         session.remove("token");
     }

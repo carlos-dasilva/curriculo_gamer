@@ -1,0 +1,94 @@
+name: Publicar associação Android
+
+on:
+  push:
+    tags: [deploy-android-assetlinks-20261204]
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout da associação aprovada
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Publicar assetlinks.json por SFTP
+        shell: bash
+        env:
+          HOSTINGER_HOST: ${{ secrets.HOSTINGER_HOST }}
+          HOSTINGER_PORT: ${{ secrets.HOSTINGER_PORT }}
+          HOSTINGER_USER: ${{ secrets.HOSTINGER_USER }}
+          HOSTINGER_WEBROOT: ${{ secrets.HOSTINGER_WEBROOT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          temp=$(mktemp -d "$RUNNER_TEMP/android-association.XXXXXXXX")
+          trap 'rm -rf "$temp"' EXIT
+
+          source_file="$GITHUB_WORKSPACE/public/.well-known/assetlinks.json"
+          url=https://curriculogamer.com.br/.well-known/assetlinks.json
+          status=$(curl -sS --max-time 12 -o "$temp/current-public.json" -w '%{http_code}' "$url")
+          if [[ "$status" == 200 ]]; then
+            cmp -s "$source_file" "$temp/current-public.json" || {
+              echo "Já existe outro arquivo de associação publicado." >&2
+              exit 1
+            }
+            echo "A associação já está publicada."
+            exit 0
+          fi
+          if [[ "$status" != 404 ]]; then
+            echo "Resposta inesperada antes da publicação. HTTP $status." >&2
+            exit 1
+          fi
+
+          : "${HOSTINGER_HOST:?HOSTINGER_HOST indisponível}"
+          : "${HOSTINGER_PORT:?HOSTINGER_PORT indisponível}"
+          : "${HOSTINGER_USER:?HOSTINGER_USER indisponível}"
+          : "${HOSTINGER_WEBROOT:?HOSTINGER_WEBROOT indisponível}"
+          : "${SSH_PRIVATE_KEY:?SSH_PRIVATE_KEY indisponível}"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$temp/key"
+          ssh-keyscan -T 8 -p "$HOSTINGER_PORT" -H "$HOSTINGER_HOST" > "$temp/known_hosts" 2>/dev/null
+
+          upload_name=".well-known/.assetlinks-$GITHUB_RUN_ID.tmp"
+          connect=(
+            -P "$HOSTINGER_PORT"
+            -o BatchMode=yes
+            -o ConnectTimeout=12
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$temp/known_hosts"
+            -i "$temp/key"
+          )
+          printf 'cd "%s"\n-get ".well-known/assetlinks.json" "%s"\n' \
+            "$HOSTINGER_WEBROOT" "$temp/current-host.json" > "$temp/check.batch"
+          sftp "${connect[@]}" -b "$temp/check.batch" "$HOSTINGER_USER@$HOSTINGER_HOST"
+
+          if [[ -f "$temp/current-host.json" ]]; then
+            cmp -s "$source_file" "$temp/current-host.json" || {
+              echo "Já existe outro arquivo de associação na hospedagem." >&2
+              exit 1
+            }
+            printf 'cd "%s"\nchmod 644 ".well-known/assetlinks.json"\n' \
+              "$HOSTINGER_WEBROOT" > "$temp/publish.batch"
+          else
+            printf 'cd "%s"\n-mkdir ".well-known"\nput "%s" "%s"\nchmod 644 "%s"\nrename "%s" ".well-known/assetlinks.json"\n' \
+              "$HOSTINGER_WEBROOT" "$source_file" "$upload_name" "$upload_name" "$upload_name" > "$temp/publish.batch"
+          fi
+          sftp "${connect[@]}" -b "$temp/publish.batch" "$HOSTINGER_USER@$HOSTINGER_HOST"
+
+          for attempt in {1..5}; do
+            response=$(curl -sS --max-time 12 -H 'Cache-Control: no-cache' -o "$temp/published.json" -w '%{http_code} %{content_type}' "$url")
+            if [[ "$response" == "200 application/json"* ]] && cmp -s "$source_file" "$temp/published.json"; then
+              echo "Associação publicada e conferida por HTTPS."
+              exit 0
+            fi
+            if [[ "$attempt" != 5 ]]; then sleep 4; fi
+          done
+          echo "A associação pública retornou $response." >&2
+          exit 1

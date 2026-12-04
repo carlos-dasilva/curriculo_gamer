@@ -53,6 +53,24 @@ final class ApiClient {
         return request("GET", path, token, null);
     }
 
+    JSONObject comments(int gameId, int page) throws IOException, JSONException {
+        HttpURLConnection connection = connect(SITE + "/jogos/" + gameId + "/comentarios?page=" + page, "GET");
+        try {
+            return new JSONObject(new String(jsonBody(connection), StandardCharsets.UTF_8));
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    JSONObject siteSettings() throws IOException, JSONException {
+        return publicPage("/", "Home/Index", "site").getJSONObject("site");
+    }
+
+    JSONObject chronology(int userId, int chronologyId) throws IOException, JSONException {
+        return publicPage("/curriculo/" + userId + "/cronologias/" + chronologyId, "Chronologies/Show",
+            "chronology,progress,steps,subject");
+    }
+
     JSONObject catalog(String path) throws IOException, JSONException {
         try {
             return get(path, null);
@@ -64,10 +82,10 @@ final class ApiClient {
         String version = siteVersion;
         if (version == null) version = refreshSiteVersion();
         try {
-            return publishedCatalog(query, version);
+            return publishedPage("/?" + query, "Home/Index", "games", version).getJSONObject("games");
         } catch (HttpError error) {
             if (error.status != 409) throw error;
-            return publishedCatalog(query, refreshSiteVersion());
+            return publishedPage("/?" + query, "Home/Index", "games", refreshSiteVersion()).getJSONObject("games");
         }
     }
 
@@ -111,16 +129,27 @@ final class ApiClient {
         }
     }
 
-    private JSONObject publishedCatalog(String query, String version) throws IOException, JSONException {
-        // O protocolo Inertia do catálogo público fornece os mesmos jogos em JSON.
-        HttpURLConnection connection = connect(SITE + "/?" + query, "GET");
+    private JSONObject publicPage(String path, String component, String fields) throws IOException, JSONException {
+        String version = siteVersion;
+        if (version == null) version = refreshSiteVersion();
+        try {
+            return publishedPage(path, component, fields, version);
+        } catch (HttpError error) {
+            if (error.status != 409) throw error;
+            return publishedPage(path, component, fields, refreshSiteVersion());
+        }
+    }
+
+    private JSONObject publishedPage(String path, String component, String fields, String version)
+        throws IOException, JSONException {
+        HttpURLConnection connection = connect(SITE + path, "GET");
         try {
             connection.setRequestProperty("X-Inertia", "true");
             connection.setRequestProperty("X-Inertia-Version", version);
-            connection.setRequestProperty("X-Inertia-Partial-Component", "Home/Index");
-            connection.setRequestProperty("X-Inertia-Partial-Data", "games");
+            connection.setRequestProperty("X-Inertia-Partial-Component", component);
+            connection.setRequestProperty("X-Inertia-Partial-Data", fields);
             JSONObject data = new JSONObject(new String(jsonBody(connection), StandardCharsets.UTF_8));
-            return data.getJSONObject("props").getJSONObject("games");
+            return data.getJSONObject("props");
         } finally {
             connection.disconnect();
         }

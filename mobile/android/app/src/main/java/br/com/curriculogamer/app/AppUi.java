@@ -118,14 +118,42 @@ final class AppUi {
         return button;
     }
 
-    Button navigation(String label, boolean selected, Runnable onClick) {
+    Button menuAction(String label, Runnable onClick) {
         Button button = control(label, onClick);
-        button.setSelected(selected);
-        button.setTextSize(13);
-        button.setTextColor(selected ? INK : MUTED);
-        button.setBackground(touchable(selected ? SOFT : PANEL, 8, 0));
-        pad(button, 4, 5);
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        button.setTextColor(INK);
+        button.setBackground(touchable(PANEL, 6, 0));
         return button;
+    }
+
+    TextView chip(String label, int foreground, int background, int radius) {
+        TextView chip = text(label, 12, foreground, true);
+        chip.setBackground(rounded(background, radius, 0));
+        pad(chip, 8, 4);
+        return chip;
+    }
+
+    void inline(LinearLayout parent, View view, int marginTop) {
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(-2, -2);
+        position.topMargin = dp(marginTop);
+        parent.addView(view, position);
+    }
+
+    LinearLayout option(String label, String count, boolean selected, Runnable onClick) {
+        LinearLayout row = row();
+        row.setBackground(touchable(selected ? NAVY : PANEL, 6, LINE));
+        row.setSelected(selected);
+        row.setMinimumHeight(dp(44));
+        pad(row, 12, 6);
+        TextView name = text(label, 14, selected ? PANEL : INK, true);
+        fillRow(row, name, 0);
+        if (!count.isEmpty()) {
+            row.addView(chip(count, selected ? NAVY : PANEL, selected ? PANEL : NAVY, 20));
+        }
+        row.setContentDescription(count.isEmpty() ? label : label + ", " + count);
+        row.setFocusable(true);
+        row.setOnClickListener(view -> onClick.run());
+        return row;
     }
 
     CheckBox filter(String text, boolean checked) {

@@ -1,6 +1,6 @@
 # Currículo Gamer para Android
 
-O app 2.0.0 roda em Android 8 ou superior, com telas nativas para catálogo, detalhes de jogos, currículo, backlog, coleção e conta. A interface consome JSON da API Laravel e os dados da conta são os mesmos do site. O navegador do sistema abre na autorização do Google e nos links externos escolhidos pelo usuário.
+O app roda em Android 8 ou superior, com telas nativas para catálogo, detalhes de jogos, currículo, backlog, coleção e conta. A interface consome JSON da API Laravel e os dados da conta são os mesmos do site. O navegador do sistema abre na autorização do Google e nos links externos escolhidos pelo usuário.
 
 ## Instalar
 
@@ -10,6 +10,8 @@ Abra o workflow [Android APK no GitHub Actions](https://github.com/carlos-dasilv
 - **CurriculoGamer-previa** é o instalador de teste. Ele tem seu próprio identificador e pode coexistir com o app oficial. O certificado de prévia pode mudar entre execuções. Nesse caso, desinstale a prévia anterior antes de instalar a nova.
 
 Publique as rotas `/api/mobile/v1` e `/app/android/autorizar` no backend antes de distribuir a atualização para uso em produção. A autorização usa o login Google existente, o cache Laravel compartilhado entre as requisições e um retorno ao aplicativo protegido por PKCE. O token de sessão é guardado com o Android Keystore.
+
+Se a API pública móvel ainda responder HTTP 404, o app consulta o catálogo público pelo protocolo JSON do Inertia do site. O login e os dados da conta dependem das rotas móveis.
 
 ## API do catálogo
 

@@ -188,6 +188,7 @@ public class MainActivity extends Activity {
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setFocusableInTouchMode(true);
         scroll.setBackgroundColor(SURFACE);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -221,6 +222,7 @@ public class MainActivity extends Activity {
         content = ui.column();
         ui.pad(content, 16, 14);
         scroll.addView(content);
+        scroll.requestFocus();
         scroll.scrollTo(0, 0);
     }
 
@@ -254,7 +256,8 @@ public class MainActivity extends Activity {
     }
 
     private void catalog() {
-        ui.add(content, hero(), 0);
+        int bannerHeight = Math.max(176, Math.round(176 * getResources().getConfiguration().fontScale));
+        content.addView(hero(), withMargin(ui.dp(bannerHeight), 0));
         LinearLayout filters = ui.card();
         ui.add(filters, ui.text("Buscar jogos", 17, INK, true), 0);
         EditText search = ui.input("Nome, estúdio, plataforma ou marcador", query, true);
@@ -307,12 +310,13 @@ public class MainActivity extends Activity {
             frame.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         }
         LinearLayout copy = ui.column();
+        copy.setGravity(Gravity.CENTER_VERTICAL);
         ui.pad(copy, 20, 24);
         copy.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             new int[]{0xf20c1225, 0x990f172a, 0x600f172a}));
         ui.add(copy, ui.text("Bem-vindo ao\nCurrículo Gamer", 28, PANEL, true), 0);
         ui.add(copy, ui.text("Explore jogos e acompanhe suas conquistas.", 15, PANEL, false), 10);
-        frame.addView(copy, new FrameLayout.LayoutParams(-1, -2));
+        frame.addView(copy, new FrameLayout.LayoutParams(-1, -1));
         return frame;
     }
 
@@ -411,12 +415,16 @@ public class MainActivity extends Activity {
 
     private void showLogin(LinearLayout target) {
         LinearLayout card = ui.card();
+        LinearLayout feedback = ui.column();
         ui.add(card, ui.text("Use a mesma conta Google do seu Currículo Gamer.", 16, INK, false), 0);
-        ui.add(card, ui.action("Entrar com Google", true, this::startLogin), 12);
+        ui.add(card, ui.action("Entrar com Google", true, () -> startLogin(feedback)), 12);
+        ui.add(card, feedback, 0);
         ui.add(target, card, 12);
     }
 
-    private void startLogin() {
+    private void startLogin(LinearLayout target) {
+        if (savingGeneration == generation) return;
+        target.removeAllViews();
         try {
             SecureRandom random = new SecureRandom();
             byte[] bytes = new byte[32];
@@ -426,8 +434,30 @@ public class MainActivity extends Activity {
             String state = base64(bytes);
             String challenge = base64(MessageDigest.getInstance("SHA-256")
                 .digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-            session.write("pending_login", json("state", state, "verifier", verifier).toString());
-            startActivity(new Intent(Intent.ACTION_VIEW, api.loginUrl(getPackageName(), state, challenge)));
+            Uri destination = api.loginUrl(getPackageName(), state, challenge);
+            View waiting = progress(target);
+            savingGeneration = generation;
+            runScreen(() -> {
+                api.checkLogin(destination.toString());
+                return new JSONObject();
+            }, ignored -> {
+                savingGeneration = -1;
+                target.removeView(waiting);
+                try {
+                    session.write("pending_login", json("state", state, "verifier", verifier).toString());
+                    openExternal(destination);
+                } catch (Exception error) {
+                    toast("Não foi possível preparar a autorização da conta.");
+                }
+            }, failure -> {
+                savingGeneration = -1;
+                target.removeView(waiting);
+                if (failure instanceof ApiClient.HttpError http && http.status == 404) {
+                    message(target, "O login do aplicativo ainda não está disponível no servidor.", () -> startLogin(target));
+                } else {
+                    error(target, failure, () -> startLogin(target));
+                }
+            });
         } catch (Exception exception) {
             toast("Não foi possível iniciar o login com Google.");
         }
@@ -476,7 +506,7 @@ public class MainActivity extends Activity {
                           BiConsumer<LinearLayout, JSONObject> render, String empty, int page) {
         View waiting = progress(target);
         String endpoint = path.apply(page);
-        runScreen(() -> api.get(endpoint, auth), response -> {
+        runScreen(() -> endpoint.startsWith("/catalogo?") ? api.catalog(endpoint) : api.get(endpoint, auth), response -> {
             target.removeView(waiting);
             JSONObject paginator = container == null ? response : response.optJSONObject(container);
             JSONArray rows = paginator == null ? null : paginator.optJSONArray("data");
@@ -775,9 +805,13 @@ public class MainActivity extends Activity {
             show(Screen.ACCOUNT);
             return;
         }
-        LinearLayout status = ui.card();
         String message = failure instanceof ApiClient.HttpError ? failure.getMessage()
             : "Não foi possível conectar ao Currículo Gamer.";
+        message(target, message, retry);
+    }
+
+    private void message(LinearLayout target, String message, Runnable retry) {
+        LinearLayout status = ui.card();
         ui.add(status, ui.text(message, 15, INK, false), 0);
         ui.add(status, ui.action("Tentar novamente", false, () -> {
             target.removeView(status);

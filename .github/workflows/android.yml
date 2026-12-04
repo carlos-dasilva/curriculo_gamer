@@ -35,8 +35,10 @@ jobs:
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Instalar componentes do SDK Android
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Instalar ferramentas e componentes do SDK Android
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
 
       - name: Compilar e verificar o projeto Android
         working-directory: mobile/android

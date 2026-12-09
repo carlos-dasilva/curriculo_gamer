@@ -13,6 +13,7 @@ type Props = {
   platforms: Platform[];
   tags: Tag[];
   flash?: { success?: string; error?: string };
+  duplicateGameUrl?: string | null;
 };
 
 type FormData = {
@@ -38,7 +39,7 @@ type FormData = {
   description?: string;
 };
 
-export default function GamesCreate({ studios, platforms, tags, flash }: Props) {
+export default function GamesCreate({ studios, platforms, tags, flash, duplicateGameUrl }: Props) {
   const { data, setData, post, processing, errors } = useForm<FormData>({
     name: '',
     rawg_id: '',
@@ -61,6 +62,15 @@ export default function GamesCreate({ studios, platforms, tags, flash }: Props) 
     age_rating: '',
     description: '',
   });
+
+  const duplicateNotice = React.useRef<HTMLDivElement>(null);
+  const duplicateError = duplicateGameUrl ? errors.name : undefined;
+
+  React.useEffect(() => {
+    if (duplicateError && !processing) {
+      duplicateNotice.current?.focus();
+    }
+  }, [duplicateError, duplicateGameUrl, processing]);
 
   const [capturing, setCapturing] = React.useState(false);
   // Listas locais atualizáveis para refletir itens criados na captura
@@ -244,6 +254,16 @@ export default function GamesCreate({ studios, platforms, tags, flash }: Props) 
           <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">{flash.success}</div>
         )}
 
+        {duplicateError && duplicateGameUrl && (
+          <div ref={duplicateNotice} tabIndex={-1} role="alert" className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            <p className="font-semibold">{duplicateError}</p>
+            <p className="mt-1">Quer abrir a página do jogo?</p>
+            <Link href={duplicateGameUrl} className="mt-2 inline-block font-semibold underline underline-offset-2">
+              Abrir jogo cadastrado
+            </Link>
+          </div>
+        )}
+
         <form onSubmit={submit} className="space-y-8" aria-label="Formulário de cadastro de jogo">
           {/* Informações gerais */}
           <section>
@@ -257,7 +277,7 @@ export default function GamesCreate({ studios, platforms, tags, flash }: Props) 
                     {capturing ? 'Capturando...' : 'Capturar Informações'}
                   </button>
                 </div>
-                {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name}</p>}
+                {errors.name && !duplicateError && <p className="mt-1 text-sm text-red-600">{errors.name}</p>}
               </div>
 
               <div>

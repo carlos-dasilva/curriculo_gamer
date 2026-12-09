@@ -23,6 +23,17 @@ GET /api/mobile/v1/catalogo?q=zelda&sub=1&page=1
 
 As rotas em `/api/mobile/v1/conta` usam o token Bearer emitido pela troca do código de autorização em `POST /api/mobile/v1/sessao`. O app permite alterar progresso, informações pessoais do jogo e backlog. A tela de coleção lista os jogos, consoles e acessórios da conta.
 
+## Painel Admin
+
+Contas com papel `moderador` ou `admin` veem **Painel Admin** no menu do avatar e no perfil. As telas são nativas e usam `/api/mobile/v1/conta/admin`, que reaproveita os controladores e validações do painel web por meio do middleware `MobileFormBridge` (redirecionamentos e mensagens flash viram JSON).
+
+- `GET /conta/admin` — resumo de jogos por status e de usuários.
+- `GET|POST /conta/admin/jogos`, `GET /conta/admin/jogos/opcoes`, `POST /conta/admin/jogos/capturar`, `GET|PUT|DELETE /conta/admin/jogos/{id}` — listagem, cadastro, captura RAWG, edição e exclusão.
+- `GET /conta/admin/solicitacoes`, `PUT /conta/admin/solicitacoes/{id}/liberar`, `DELETE /conta/admin/solicitacoes/{id}` — revisão das solicitações.
+- `GET /conta/admin/usuarios`, `GET|PUT /conta/admin/usuarios/{id}`, `PUT /conta/admin/usuarios/{id}/bloquear|desbloquear` — usuários, papéis e bloqueios.
+
+Estúdios, plataformas, marcadores, cronologias, coleção, configuração, diagnóstico e manual continuam apenas no site.
+
 ## Build e assinatura
 
 Use Java 17 e o SDK Android com `platforms;android-36` e `build-tools;36.0.0`. Na pasta `mobile/android`, execute `bash gradlew assembleDebug` para gerar `app/build/outputs/apk/debug/app-debug.apk`.

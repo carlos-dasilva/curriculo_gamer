@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use App\Domain\Games\Http\Requests\StoreGameRequest;
 use App\Domain\Games\Services\RawgImporter;
 use App\Domain\Games\Services\N8nWebhookNotifier;
@@ -25,9 +26,28 @@ class GameController extends Controller
 {
     public function index()
     {
-        $perPage = 15;
-        $name = trim((string) request('name', ''));
-        $status = trim((string) request('status', ''));
+        [$query, $filters, $sorts] = $this->adminListing(request());
+        $games = $query->paginate(15)->withQueryString();
+
+        return Inertia::render('Admin/Games/Index', [
+            'games' => $games,
+            'filters' => $filters,
+            'sortOptions' => collect($sorts)->map(fn ($option, $value) => [
+                'value' => $value,
+                'label' => $option[0],
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * Consulta compartilhada pela listagem administrativa do site e do app Android.
+     *
+     * @return array{0: \Illuminate\Database\Eloquent\Builder, 1: array, 2: array}
+     */
+    public function adminListing(Request $request): array
+    {
+        $name = trim((string) $request->query('name', ''));
+        $status = trim((string) $request->query('status', ''));
         $sorts = [
             'newest' => ['Últimos cadastrados', 'created_at', 'desc'],
             'oldest' => ['Primeiros cadastrados', 'created_at', 'asc'],
@@ -41,7 +61,7 @@ class GameController extends Controller
             'user_score_asc' => ['Metacritic (usuários): menor primeiro', 'metacritic_user_score', 'asc'],
             'updated' => ['Atualizados recentemente', 'updated_at', 'desc'],
         ];
-        $sort = request('sort', 'newest');
+        $sort = $request->query('sort', 'newest');
         $sort = is_string($sort) && isset($sorts[$sort]) ? $sort : 'newest';
         [, $column, $direction] = $sorts[$sort];
 
@@ -60,24 +80,23 @@ class GameController extends Controller
             ->orderBy($column, $direction)
             ->orderBy('id', $direction);
 
-        $games = $query->paginate($perPage)->withQueryString();
-
-        return Inertia::render('Admin/Games/Index', [
-            'games' => $games,
-            'filters' => [ 'name' => $name, 'status' => $status, 'sort' => $sort ],
-            'sortOptions' => collect($sorts)->map(fn ($option, $value) => [
-                'value' => $value,
-                'label' => $option[0],
-            ])->values(),
-        ]);
+        return [$query, ['name' => $name, 'status' => $status, 'sort' => $sort], $sorts];
     }
 
-    public function create()
+    /** Estúdios, plataformas e marcadores usados nos formulários de jogo. */
+    public function formOptions(): array
     {
-        return Inertia::render('Admin/Games/Create', [
+        return [
             'studios'   => Studio::query()->select(['id','name'])->orderBy('name')->get(),
             'platforms' => Platform::query()->select(['id','name'])->orderBy('name')->get(),
             'tags'      => Tag::query()->select(['id','name','slug'])->orderBy('name')->get(),
+        ];
+    }
+
+    public function create(Request $request)
+    {
+        return Inertia::render('Admin/Games/Create', $this->formOptions() + [
+            'duplicateGameUrl' => $request->session()->get('duplicate_game_url'),
         ]);
     }
 
@@ -93,14 +112,15 @@ class GameController extends Controller
         ]);
 
         
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $request) {
             $status = $data['status'] ?? 'avaliacao';
             $releasedBy = $status === 'liberado' ? (auth()->id() ?: null) : null;
 
-            $game = Game::create([
-                'rawg_id' => $data['rawg_id'] ?? null,
+            $game = Game::withTrashed()->createOrFirst([
                 'studio_id' => $data['studio_id'] ?? null,
                 'name' => $data['name'],
+            ], [
+                'rawg_id' => $data['rawg_id'] ?? null,
                 'cover_url' => $data['cover_url'] ?? null,
                 'status' => $status,
                 'released_by' => $releasedBy,
@@ -116,6 +136,19 @@ class GameController extends Controller
                 'ptbr_subtitled' => (bool) ($data['ptbr_subtitled'] ?? false),
                 'ptbr_dubbed' => (bool) ($data['ptbr_dubbed'] ?? false),
             ]);
+
+            if (! $game->wasRecentlyCreated) {
+                if (! $game->trashed()) {
+                    $route = $game->status === 'inativo' ? 'admin.games.edit' : 'games.show';
+                    $request->session()->flash('duplicate_game_url', route($route, $game, absolute: false));
+                }
+
+                throw ValidationException::withMessages([
+                    'name' => $game->trashed()
+                        ? 'Este jogo já foi cadastrado para o estúdio selecionado, mas o cadastro foi excluído.'
+                        : 'Este jogo já está cadastrado para o estúdio selecionado.',
+                ])->redirectTo(route('admin.games.create'));
+            }
 
             // Tags
             $game->tags()->sync($data['tag_ids'] ?? []);
@@ -292,40 +325,41 @@ class GameController extends Controller
 
     public function edit(Game $game)
     {
+        return Inertia::render('Admin/Games/Edit', ['game' => $this->formPayload($game)] + $this->formOptions());
+    }
+
+    /** Dados de edição de um jogo, compartilhados pelo site e pelo app Android. */
+    public function formPayload(Game $game): array
+    {
         $game->load(['studio:id,name', 'tags:id', 'platforms:id', 'images:id,game_id,url,sort_order', 'links:id,game_id,label,url', 'releasedBy:id,name', 'createdBy:id,name']);
 
-        return Inertia::render('Admin/Games/Edit', [
-            'game' => [
-                'id' => $game->id,
-                'rawg_id' => $game->rawg_id,
-                'name' => $game->name,
-                'studio_id' => $game->studio_id,
-                'cover_url' => $game->cover_url,
-                'age_rating' => $game->age_rating,
-                'status' => $game->status,
-                'released_by' => $game->released_by,
-                'released_by_name' => optional($game->releasedBy)->name,
-                'created_by' => $game->created_by,
-                'created_by_name' => optional($game->createdBy)->name,
-                'description' => $game->description,
-                'metacritic_metascore' => $game->metacritic_metascore,
-                'metacritic_user_score' => $game->metacritic_user_score,
-                'overall_score' => $game->overall_score,
-                'difficulty' => $game->difficulty,
-                'gameplay_hours' => $game->gameplay_hours,
-                'hours_to_finish' => $game->hours_to_finish,
-                'ptbr_subtitled' => (bool) $game->ptbr_subtitled,
-                'ptbr_dubbed' => (bool) $game->ptbr_dubbed,
-                'tag_ids' => $game->tags->pluck('id'),
-                'platform_ids' => $game->platforms->pluck('id'),
-                'platform_releases' => $game->platforms->mapWithKeys(fn($p) => [$p->id => optional($p->pivot)->release_date])->all(),
-                'gallery_urls' => $game->images->sortBy('sort_order')->pluck('url')->values(),
-                'external_links' => $game->links->map(fn($l) => ['label' => $l->label, 'url' => $l->url])->values(),
-            ],
-            'studios'   => Studio::query()->select(['id','name'])->orderBy('name')->get(),
-            'platforms' => Platform::query()->select(['id','name'])->orderBy('name')->get(),
-            'tags'      => Tag::query()->select(['id','name','slug'])->orderBy('name')->get(),
-        ]);
+        return [
+            'id' => $game->id,
+            'rawg_id' => $game->rawg_id,
+            'name' => $game->name,
+            'studio_id' => $game->studio_id,
+            'cover_url' => $game->cover_url,
+            'age_rating' => $game->age_rating,
+            'status' => $game->status,
+            'released_by' => $game->released_by,
+            'released_by_name' => optional($game->releasedBy)->name,
+            'created_by' => $game->created_by,
+            'created_by_name' => optional($game->createdBy)->name,
+            'description' => $game->description,
+            'metacritic_metascore' => $game->metacritic_metascore,
+            'metacritic_user_score' => $game->metacritic_user_score,
+            'overall_score' => $game->overall_score,
+            'difficulty' => $game->difficulty,
+            'gameplay_hours' => $game->gameplay_hours,
+            'hours_to_finish' => $game->hours_to_finish,
+            'ptbr_subtitled' => (bool) $game->ptbr_subtitled,
+            'ptbr_dubbed' => (bool) $game->ptbr_dubbed,
+            'tag_ids' => $game->tags->pluck('id'),
+            'platform_ids' => $game->platforms->pluck('id'),
+            'platform_releases' => $game->platforms->mapWithKeys(fn($p) => [$p->id => optional($p->pivot)->release_date])->all(),
+            'gallery_urls' => $game->images->sortBy('sort_order')->pluck('url')->values(),
+            'external_links' => $game->links->map(fn($l) => ['label' => $l->label, 'url' => $l->url])->values(),
+        ];
     }
 
     /**

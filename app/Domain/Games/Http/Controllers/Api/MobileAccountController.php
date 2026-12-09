@@ -14,7 +14,9 @@ class MobileAccountController
 {
     public function profile(Request $request): array
     {
-        return ['user' => $request->user()->only(['id', 'name', 'email', 'avatar_url'])];
+        return ['user' => $request->user()->only(['id', 'name', 'email', 'avatar_url']) + [
+            'role' => MobileAdminController::role($request->user()),
+        ]];
     }
 
     public function collection(Request $request, string $kind, CollectionQuery $collections): array

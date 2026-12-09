@@ -67,6 +67,18 @@ class UserManagementController extends Controller
 
     public function edit(User $user)
     {
+        $services = [
+            [ 'label' => 'Usuários', 'href' => '/admin/usuarios' ],
+        ];
+
+        return Inertia::render('Users/Edit', $this->editorData($user) + [
+            'services' => $services,
+        ]);
+    }
+
+    /** Regras de edição de um usuário, compartilhadas pelo site e pelo app Android. */
+    public function editorData(User $user): array
+    {
         $role = is_object($user->role) ? $user->role->value : ($user->role ?? 'co.mum');
 
         // Opções de papel permitidas conforme o papel de quem edita
@@ -85,11 +97,7 @@ class UserManagementController extends Controller
         $canBlock = in_array($editorRole, [Role::ADMIN->value, Role::MODERADOR->value], true) && $role === Role::CO_MUM->value;
         $canUnblock = $canBlock; // mesma regra para desbloqueio
 
-        $services = [
-            [ 'label' => 'Usuários', 'href' => '/admin/usuarios' ],
-        ];
-
-        return Inertia::render('Users/Edit', [
+        return [
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -107,8 +115,7 @@ class UserManagementController extends Controller
                 'canBlock' => $canBlock,
                 'canUnblock' => $canUnblock,
             ],
-            'services' => $services,
-        ]);
+        ];
     }
 
     public function update(UserUpdateRequest $request, User $user): RedirectResponse

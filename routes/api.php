@@ -4,6 +4,11 @@ use App\Domain\Games\Http\Controllers\Api\GameSyncController;
 use App\Domain\Games\Http\Controllers\Api\MobileCatalogController;
 use App\Domain\Auth\Http\Controllers\MobileLoginController;
 use App\Domain\Games\Http\Controllers\Api\MobileAccountController;
+use App\Domain\Games\Http\Controllers\Api\MobileAdminController;
+use App\Domain\Games\Http\Controllers\GameController;
+use App\Domain\Games\Http\Controllers\SolicitationController;
+use App\Domain\Users\Http\Controllers\UserManagementController;
+use App\Http\Middleware\MobileFormBridge;
 use App\Domain\Games\Http\Controllers\BacklogController;
 use App\Domain\Games\Http\Controllers\CurriculumController;
 use App\Domain\Games\Http\Controllers\PublicGameController;
@@ -29,6 +34,33 @@ Route::prefix('mobile/v1')->middleware('throttle:mobile-catalog')->group(functio
             Route::post('/plataformas/{platform}/status', [MobileAccountController::class, 'progress'])
                 ->whereNumber('platform');
             Route::post('/minhas-informacoes', [MobileAccountController::class, 'saveGameInfo']);
+        });
+
+        // Painel administrativo nativo: reaproveita controladores e regras do site.
+        Route::prefix('admin')->middleware(['role:moderador,admin', MobileFormBridge::class])->group(function () {
+            Route::get('/', [MobileAdminController::class, 'summary']);
+
+            Route::get('/jogos', [MobileAdminController::class, 'games']);
+            Route::get('/jogos/opcoes', [MobileAdminController::class, 'options']);
+            Route::post('/jogos/capturar', [GameController::class, 'capture'])->middleware('throttle:20,1');
+            Route::post('/jogos', [GameController::class, 'store']);
+            Route::prefix('jogos/{game}')->whereNumber('game')->group(function () {
+                Route::get('/', [MobileAdminController::class, 'game']);
+                Route::put('/', [GameController::class, 'update']);
+                Route::delete('/', [GameController::class, 'destroy']);
+            });
+
+            Route::get('/solicitacoes', [MobileAdminController::class, 'requests']);
+            Route::put('/solicitacoes/{game}/liberar', [SolicitationController::class, 'release'])->whereNumber('game');
+            Route::delete('/solicitacoes/{game}', [SolicitationController::class, 'destroy'])->whereNumber('game');
+
+            Route::get('/usuarios', [MobileAdminController::class, 'users']);
+            Route::prefix('usuarios/{user}')->whereNumber('user')->group(function () {
+                Route::get('/', [MobileAdminController::class, 'user']);
+                Route::put('/', [UserManagementController::class, 'update']);
+                Route::put('/bloquear', [UserManagementController::class, 'block']);
+                Route::put('/desbloquear', [UserManagementController::class, 'unblock']);
+            });
         });
     });
 });

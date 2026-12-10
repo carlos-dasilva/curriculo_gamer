@@ -1183,7 +1183,7 @@ public class MainActivity extends Activity {
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         ui.add(caption, title, 0);
-        String description = description(game);
+        String description = descriptionExcerpt(game);
         if (!description.isEmpty()) {
             TextView excerpt = ui.text(description, 14, 0xfff0f9ff, false);
             excerpt.setMaxLines(3);
@@ -1349,8 +1349,7 @@ public class MainActivity extends Activity {
         ui.add(target, body, 0);
         gameGallery(body, game);
         ui.add(body, ui.text("Descrição", 18, INK, true), 12);
-        String description = description(game);
-        ui.add(body, ui.text(description.isEmpty() ? "Sem descrição." : description, 16, MUTED, false), 6);
+        descriptionParagraphs(body, description(game));
         ui.add(body, ui.text("Marcadores", 15, INK, true), 22);
         List<String> tags = new ArrayList<>();
         for (JSONObject tag : objects(game.optJSONArray("tags"))) {
@@ -1425,8 +1424,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * Texto da descrição com quebras de linha preservadas, como o site faz com whitespace-pre-line.
+     * Só converte HTML quando a descrição realmente contém marcação.
+     */
     private String description(JSONObject game) {
-        return Html.fromHtml(value(game, "description"), Html.FROM_HTML_MODE_LEGACY).toString().trim();
+        String raw = value(game, "description").replace("\r\n", "\n").replace('\r', '\n');
+        if (raw.matches("(?s).*<\\s*(p|br|div|ul|ol|li|h[1-6]|strong|em|b|i)\\b[^>]*>.*")) {
+            raw = Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString();
+        }
+        StringBuilder text = new StringBuilder();
+        for (String line : raw.split("\n", -1)) text.append(line.trim()).append('\n');
+        return text.toString().replaceAll("\n{3,}", "\n\n").trim();
+    }
+
+    /** Uma linha para cartões e resumos. */
+    private String descriptionExcerpt(JSONObject game) {
+        return description(game).replaceAll("\\s+", " ");
+    }
+
+    private void descriptionParagraphs(LinearLayout target, String description) {
+        if (description.isEmpty()) {
+            ui.add(target, ui.text("Sem descrição.", 16, MUTED, false), 8);
+            return;
+        }
+        boolean first = true;
+        for (String paragraph : description.split("\n\n")) {
+            if (paragraph.isBlank()) continue;
+            TextView view = ui.text(paragraph, 16, 0xff334155, false);
+            view.setLineSpacing(ui.dp(3), 1.1f);
+            view.setTextIsSelectable(true);
+            view.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL);
+            ui.add(target, view, first ? 8 : 14);
+            first = false;
+        }
     }
 
     private void gameScores(LinearLayout target, JSONObject game) {

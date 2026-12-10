@@ -2,6 +2,7 @@ import './bootstrap';
 import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import type { ComponentType } from 'react';
+import AndroidAppPrompt from '@/components/ui/AndroidAppPrompt';
 
 const appName = 'Curr\u00EDculo Gamer';
 
@@ -22,7 +23,12 @@ createInertiaApp({
   title: (title) => (title ? `${title} | ${appName}` : appName),
   setup({ el, App, props }) {
     const root = createRoot(el as HTMLElement);
-    root.render(<App {...props} />);
+    root.render(
+      <>
+        <App {...props} />
+        <AndroidAppPrompt />
+      </>,
+    );
   },
   progress: {
     // Mantém UX fluida no carregamento

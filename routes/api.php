@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('mobile/v1')->middleware('throttle:mobile-catalog')->group(function () {
     Route::get('/catalogo', MobileCatalogController::class)->name('api.mobile.v1.catalog');
+    Route::get('/versao', [\App\Domain\Home\Http\Controllers\AndroidDownloadController::class, 'version'])
+        ->name('api.mobile.v1.version');
     Route::post('/sessao', [MobileLoginController::class, 'exchange'])->middleware('throttle:12,1');
 
     Route::prefix('conta')->middleware(AuthenticateMobile::class)->group(function () {

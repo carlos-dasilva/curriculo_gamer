@@ -49,6 +49,7 @@ class RequireAuthentication
         $allowedNames = [
             'home',
             'mobile.home',
+            'mobile.android.download',
             'auth.google.redirect',
             'auth.google.callback',
             'privacy',

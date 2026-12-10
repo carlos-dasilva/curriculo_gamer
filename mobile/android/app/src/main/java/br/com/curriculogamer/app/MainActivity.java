@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
     private ImageView backButton;
     private String role;
     private AdminScreens admin;
+    private UpdateChecker updates;
 
     /** Página visitada: uma chave estável e a forma de desenhá-la de novo. */
     private static final class Page {
@@ -149,6 +150,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         ui = new AppUi(this);
         admin = new AdminScreens(this);
+        updates = new UpdateChecker(this);
         session = new SessionStore(this);
         token = session.read("token");
         if (state != null) {
@@ -173,6 +175,12 @@ public class MainActivity extends Activity {
         show(screen);
         if (token != null && screen != Screen.ACCOUNT) refreshHeaderAvatar();
         receiveLogin(getIntent());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updates.checkSoon();
     }
 
     @Override
@@ -1843,6 +1851,20 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Tarefa em segundo plano que não depende da tela atual; falhas são ignoradas. */
+    void background(Callable<JSONObject> work, Consumer<JSONObject> success) {
+        requests.execute(() -> {
+            try {
+                JSONObject data = work.call();
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) success.accept(data);
+                });
+            } catch (Exception unavailable) {
+                // Sem conexão, a próxima abertura do app tenta de novo.
+            }
+        });
+    }
+
     void runScreen(Callable<JSONObject> work, Consumer<JSONObject> success, Consumer<Exception> failure) {
         int current = generation;
         requests.execute(() -> {
@@ -1881,7 +1903,7 @@ public class MainActivity extends Activity {
         ui.add(target, status, 10);
     }
 
-    private void openExternal(Uri uri) {
+    void openExternal(Uri uri) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException error) {

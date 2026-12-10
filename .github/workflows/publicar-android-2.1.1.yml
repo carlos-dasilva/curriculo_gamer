@@ -1,0 +1,35 @@
+name: Publicar Android 2.1.1
+
+on:
+  push:
+    tags: [android-v2.1.1]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir o instalador
+        working-directory: release/android
+        run: sha256sum -c CurriculoGamer-2.1.1.apk.sha256
+      - name: Publicar APK assinado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: |
+            A descrição do jogo agora aparece em parágrafos, como no site, com espaçamento confortável e texto selecionável.
+
+            Inclui o Painel Admin nativo e o botão Voltar da versão 2.1.0. Baixe **CurriculoGamer-2.1.1.apk** para atualizar sua instalação no Android 8 ou superior.
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release/android/CurriculoGamer-2.1.1.apk \
+            release/android/CurriculoGamer-2.1.1.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest \
+            --title "Currículo Gamer Android 2.1.1" \
+            --notes "$RELEASE_NOTES"

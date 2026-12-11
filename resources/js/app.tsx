@@ -2,7 +2,7 @@ import './bootstrap';
 import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import type { ComponentType } from 'react';
-import AndroidAppPrompt from '@/components/ui/AndroidAppPrompt';
+import AppInstallPrompt from '@/components/ui/AppInstallPrompt';
 
 const appName = 'Curr\u00EDculo Gamer';
 
@@ -26,7 +26,7 @@ createInertiaApp({
     root.render(
       <>
         <App {...props} />
-        <AndroidAppPrompt />
+        <AppInstallPrompt />
       </>,
     );
   },
